@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>펭귄 일정표 📊 — 성장 &amp; 정체 통계</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#EDEAE3;--card:#FAFAF7;--night:#17233A;--dawn:#2C3F6A;
+  --green:#2A8040;--orange:#C96A20;--blue:#2A6EA0;--red:#B03040;
+}
+body{font-family:'Noto Sans KR',sans-serif;background:var(--bg);min-height:100vh;color:#1A1A1A}
+
+#hdr{position:sticky;top:0;z-index:100;background:linear-gradient(135deg,#1A3A1A 0%,#243A28 100%);color:#fff;padding:14px 16px 12px;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.hdr-sub{font-size:10px;opacity:.5;letter-spacing:2px;margin-bottom:4px}
+.hdr-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hdr-title{font-family:'DM Serif Display',serif;font-size:20px}
+.hdr-actions{display:flex;gap:6px;align-items:center}
+.btn-top{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:11px;font-weight:700;padding:5px 10px;border-radius:8px;text-decoration:none;cursor:pointer;transition:.2s}
+.btn-top:hover{background:rgba(255,255,255,.22)}
+.hdr-meta{font-size:10.5px;color:#7EC8A0;margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+
+#wrap{max-width:900px;margin:0 auto;padding:14px 12px 60px}
+
+.ctrl-card{background:var(--card);border:1.5px solid #D0CCC4;border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.ctrl-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ctrl-row + .ctrl-row{margin-top:9px;padding-top:9px;border-top:1px dashed #DCD8CE}
+.ctrl-lbl{font-size:11.5px;font-weight:700;color:#3A3222}
+input[type="date"]{border:1.5px solid #C8C2B8;border-radius:7px;padding:4px 8px;font-size:12px;font-family:inherit;font-weight:600;color:#17233A;background:#fff}
+
+.preset-group,.unit-group{display:flex;gap:5px;flex-wrap:wrap}
+.btn-pill{background:#EAE6DC;border:1.5px solid #CCC6BA;color:#444;padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;transition:.15s}
+.btn-pill:hover{border-color:#4A7040;color:#2A6030}
+.btn-pill.active{background:#2A8040;border-color:#2A8040;color:#fff}
+
+.zero-toggle{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:#3A3222;cursor:pointer;margin-left:auto;background:#FFF4EC;border:1.5px solid #E0B080;padding:4px 10px;border-radius:8px}
+.zero-toggle input{accent-color:#C96A20;width:14px;height:14px;cursor:pointer}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:9px;margin-bottom:12px}
+.kpi{background:var(--card);border:1.5px solid #D0CCC4;border-radius:11px;padding:11px 13px}
+.kpi.warn{background:#FFF4EC;border-color:#E0B080}
+.kpi-lbl{font-size:10.5px;color:#777;font-weight:700;margin-bottom:4px}
+.kpi-val{font-size:22px;font-weight:700;color:#17233A;line-height:1.15}
+.kpi.warn .kpi-val{color:#B04020}
+.kpi-sub{font-size:10.5px;color:#666;margin-top:4px;line-height:1.4}
+
+.zero-list-box{background:#FFF8EC;border:1.5px dashed #D8A870;border-radius:10px;padding:9px 12px;margin-bottom:12px;font-size:11.5px;color:#5A4020;line-height:1.6;display:none}
+.zero-list-box.show{display:block}
+
+.chart-card{background:var(--card);border:1.5px solid #D0CCC4;border-radius:12px;padding:14px;margin-bottom:12px}
+.chart-hdr{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.chart-ttl{font-size:13.5px;font-weight:700;color:#17233A}
+.chart-sub{font-size:11px;color:#777}
+.chart-box{position:relative;height:290px;width:100%}
+.chart-box.sm{height:230px}
+
+.table-card{background:var(--card);border:1.5px solid #D0CCC4;border-radius:12px;padding:14px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:540px}
+th,td{padding:8px 8px;border-bottom:1px solid #EAE6DC;text-align:center}
+th{font-size:11px;color:#666;font-weight:700;background:#F3F0E8}
+td:first-child,th:first-child{text-align:left}
+tr.zero-row{background:#FFF6EE;color:#A05030}
+.tag{display:inline-block;padding:1px 7px;border-radius:12px;font-size:10px;font-weight:700}
+.tag-ok{background:#E8F4EC;color:#2A7038}
+.tag-over{background:#FFF4D6;color:#9A6800}
+.tag-zero{background:#FCE8E8;color:#B03040}
+.link-day{color:#2A6EA0;font-weight:700;text-decoration:none}
+.link-day:hover{text-decoration:underline}
+
+.state-box{text-align:center;padding:48px 16px;color:#777;font-size:13.5px;line-height:1.7;background:var(--card);border:1.5px solid #D0CCC4;border-radius:12px}
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <div class="hdr-sub">PENGUIN SCHEDULE — PROGRESS ANALYTICS</div>
+  <div class="hdr-top">
+    <div class="hdr-title">펭귄 성장 &amp; 정체 통계 📊</div>
+    <div class="hdr-actions">
+      <button type="button" class="btn-top" id="btnReload">🔄 새로고침</button>
+      <a class="btn-top" href="index.html">📋 전체 목록</a>
+    </div>
+  </div>
+  <div class="hdr-meta" id="hdrMeta">⏳ 데이터 불러오는 중...</div>
+</div>
+
+<div id="wrap">
+  <div class="ctrl-card">
+    <div class="ctrl-row">
+      <span class="ctrl-lbl">📅 기간:</span>
+      <input type="date" id="inpStart">
+      <span>~</span>
+      <input type="date" id="inpEnd">
+      <div class="preset-group" id="presetGroup">
+        <button type="button" class="btn-pill" data-preset="7d">최근 7일</button>
+        <button type="button" class="btn-pill active" data-preset="1m">1개월</button>
+        <button type="button" class="btn-pill" data-preset="3m">3개월</button>
+        <button type="button" class="btn-pill" data-preset="1y">1년</button>
+        <button type="button" class="btn-pill" data-preset="all">전체</button>
+      </div>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-lbl">📈 단위:</span>
+      <div class="unit-group" id="unitGroup">
+        <button type="button" class="btn-pill active" data-unit="day">일별</button>
+        <button type="button" class="btn-pill" data-unit="week">주평균 (월~일)</button>
+        <button type="button" class="btn-pill" data-unit="month">월평균</button>
+      </div>
+      <label class="zero-toggle" title="체크 해제 시 0체크 날은 평균·그래프에서 빼고 계산하며, 누락 일수는 별도 표기됩니다.">
+        <input type="checkbox" id="chkIncludeZero">
+        0체크 날(0%) 평균·그래프에 포함
+      </label>
+    </div>
+  </div>
+
+  <div id="loadingBox" class="state-box">⏳ GitHub 일정표(.js)와 Firebase 체크 기록을 집계하고 있습니다...</div>
+
+  <div id="dashboard" style="display:none;">
+    <div class="kpi-grid" id="kpiGrid"></div>
+    <div class="zero-list-box" id="zeroListBox"></div>
+
+    <div class="chart-card">
+      <div class="chart-hdr">
+        <div class="chart-ttl" id="chart1Title">달성률 추이 (%)</div>
+        <div class="chart-sub" id="chart1Sub">가중치 기준 (일상 30% + 뽀모 70%) · 점선 = 100% 목표선</div>
+      </div>
+      <div class="chart-box"><canvas id="chartPct"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-hdr">
+        <div class="chart-ttl" id="chart2Title">완료 뽀모도로 &amp; 목표 비교</div>
+        <div class="chart-sub" id="chart2Sub">1뽀모 = 순공 25분 기준</div>
+      </div>
+      <div class="chart-box sm"><canvas id="chartPomo"></canvas></div>
+    </div>
+
+    <div class="table-card">
+      <div class="chart-hdr" style="margin-bottom:8px;">
+        <div class="chart-ttl" id="tableTitle">상세 기록</div>
+        <div class="chart-sub" id="tableSub"></div>
+      </div>
+      <table>
+        <thead id="tblHead"></thead>
+        <tbody id="tblBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const GITHUB_CONFIG = {
+  owner: "tlfvmsp0-rgb",
+  repo:  "penguin_schedule"
+};
+
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDWboFWcolJUbnuq0Vl-piK14_ebWpFXVU",
+  authDomain: "penguin-schedule.firebaseapp.com",
+  databaseURL: "https://penguin-schedule-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "penguin-schedule",
+  storageBucket: "penguin-schedule.firebasestorage.app",
+  messagingSenderId: "68169760536",
+  appId: "1:68169760536:web:d76711360a22d2f8ffe86d"
+};
+
+const TOKEN_STORAGE_KEY = "penguin_gh_pat";
+const META_CACHE_KEY = "penguin_stats_meta_v1";
+const DOW_KO = ['일','월','화','수','목','금','토'];
+const NO_CB = new Set(['notes']);
+const RSV_IDS = new Set(['rsv_pomo', 'transit']);
+
+let allRecords = []; // [{ dateStr, date, dow, hasTargetPomo, targetPomo, pct, routinePct, pomoPct, routineDone, routineTotal, donePomo, studyMin, isZeroCheck }]
+let currentUnit = 'day';
+let chartPctInst = null;
+let chartPomoInst = null;
+
+function formatYMD(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function parseYMD(str) {
+  const [y, m, d] = str.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function loadMetaCache() {
+  try { return JSON.parse(localStorage.getItem(META_CACHE_KEY) || '{}'); }
+  catch(e) { return {}; }
+}
+
+function saveMetaCache(cache) {
+  try { localStorage.setItem(META_CACHE_KEY, JSON.stringify(cache)); }
+  catch(e) {}
+}
+
+function parseScheduleMeta(code) {
+  const fn = new Function(
+    code +
+    '\nreturn { DailyConfig: typeof DailyConfig !== "undefined" ? DailyConfig : null, S: typeof S !== "undefined" ? S : null };'
+  );
+  const parsed = fn();
+  if (!parsed || !parsed.DailyConfig || !Array.isArray(parsed.S)) return null;
+  const cfg = parsed.DailyConfig;
+  const blocks = parsed.S.map(b => ({
+    id: b.id,
+    cat: b.cat,
+    pomo: b.pomo === undefined ? null : b.pomo,
+    len: Array.isArray(b.items) ? b.items.length : 0
+  }));
+  return {
+    storageKey: cfg.storageKey,
+    hasTargetPomo: cfg.targetPomo !== undefined && cfg.targetPomo !== null,
+    targetPomo: cfg.targetPomo !== undefined ? (Number(cfg.targetPomo) || 0) : 0,
+    blocks
+  };
+}
+
+async function fetchDayMeta(dateStr, todayStr, cache) {
+  const yesterday = parseYMD(todayStr);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayStr = formatYMD(yesterday);
+
+  // 오늘·어제 파일은 변경 가능성 때문에 새로 조회, 2일 이상 지난 과거 파일은 캐시 활용
+  const canUseCache = dateStr < yesterdayStr && cache[dateStr] && cache[dateStr].storageKey;
+  if (canUseCache) return cache[dateStr];
+
+  try {
+    const res = await fetch(`${dateStr}.js?t=${Date.now()}`);
+    if (!res.ok) return null;
+    const code = await res.text();
+    const meta = parseScheduleMeta(code);
+    if (meta && meta.storageKey) {
+      cache[dateStr] = meta;
+    }
+    return meta;
+  } catch(e) {
+    return cache[dateStr] || null;
+  }
+}
+
+// viewer.html updateStats()와 완전히 동일한 수식 적용
+function computeDayStats(dateStr, meta, chk) {
+  const safeChk = chk || {};
+  let routineTotal = 0, routineDone = 0;
+  let rsvTotal = 0, rsvDone = 0;
+  let reqPomoTotal = 0, reqPomoDone = 0, rsvPomoDone = 0;
+  let unifiedPomoDone = 0;
+  let totalCheckedCount = 0;
+
+  meta.blocks.forEach(b => {
+    const isRsv = RSV_IDS.has(b.id) || b.cat === 'reserve';
+    const isUnified = b.pomo === 'unified';
+    let bAll = b.len > 0;
+    let checkedCount = 0;
+
+    for (let i = 0; i < b.len; i++) {
+      const iid = b.id + '-' + i;
+      if (!NO_CB.has(b.cat)) {
+        const isChecked = !!safeChk[iid];
+        if (isChecked) totalCheckedCount++;
+
+        if (isUnified) {
+          if (isChecked) checkedCount++;
+          else bAll = false;
+        } else if (isRsv) {
+          rsvTotal++;
+          if (isChecked) { rsvDone++; checkedCount++; }
+          else bAll = false;
+        } else {
+          routineTotal++;
+          if (isChecked) { routineDone++; checkedCount++; }
+          else bAll = false;
+        }
+      } else {
+        bAll = false;
+      }
+    }
+
+    if (b.pomo !== null) {
+      if (b.pomo === 'unified') unifiedPomoDone += checkedCount;
+      else if (b.pomo === 'bonus') rsvPomoDone += checkedCount;
+      else {
+        reqPomoTotal++;
+        if (bAll) reqPomoDone++;
+      }
+    }
+  });
+
+  let pct = 0;
+  let routinePct = 0;
+  let pomoPct = null;
+  let donePomo = 0;
+  let targetPomo = meta.targetPomo;
+
+  if (meta.hasTargetPomo) {
+    const routineRatio = routineTotal > 0 ? (routineDone / routineTotal) : 1;
+    routinePct = routineRatio * 100;
+    if (targetPomo > 0) {
+      pct = (routineRatio * 30) + ((unifiedPomoDone / targetPomo) * 70);
+      pomoPct = (unifiedPomoDone / targetPomo) * 100;
+    } else {
+      pct = routineRatio * 100;
+    }
+    donePomo = unifiedPomoDone;
+  } else {
+    const totalItemsDone = routineDone + rsvDone;
+    pct = routineTotal > 0 ? (totalItemsDone / routineTotal) * 100 : 0;
+    routinePct = pct;
+    donePomo = reqPomoDone + rsvPomoDone;
+    targetPomo = reqPomoTotal;
+    pomoPct = reqPomoTotal > 0 ? (donePomo / reqPomoTotal) * 100 : null;
+  }
+
+  const d = parseYMD(dateStr);
+  return {
+    dateStr,
+    date: d,
+    dow: DOW_KO[d.getDay()],
+    hasTargetPomo: meta.hasTargetPomo,
+    targetPomo,
+    pct,
+    routinePct,
+    pomoPct,
+    routineDone,
+    routineTotal,
+    donePomo,
+    studyMin: donePomo * 25,
+    totalCheckedCount,
+    isZeroCheck: totalCheckedCount === 0
+  };
+}
+
+async function loadAllData(forceRefresh = false) {
+  const loadingBox = document.getElementById('loadingBox');
+  const dash = document.getElementById('dashboard');
+  const hdrMeta = document.getElementById('hdrMeta');
+  loadingBox.style.display = 'block';
+  loadingBox.textContent = '⏳ GitHub 일정표(.js) 목록과 Firebase 체크 기록을 불러오는 중...';
+  dash.style.display = 'none';
+
+  try {
+    if (forceRefresh) localStorage.removeItem(META_CACHE_KEY);
+
+    const today = new Date();
+    const todayStr = formatYMD(today);
+
+    // 1. GitHub 저장소에서 YYYY-MM-DD.js 목록만 추출 (오늘 이하 날짜만 집계)
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+    const apiUrl = `https://api.github.com/repos/${GITHUB_CONFIG.owner}/${GITHUB_CONFIG.repo}/contents/?t=${Date.now()}`;
+    const headers = { 'Accept': 'application/vnd.github.v3+json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    const ghRes = await fetch(apiUrl, { headers });
+    if (!ghRes.ok) throw new Error(`GitHub API 오류 (HTTP ${ghRes.status})`);
+    const files = await ghRes.json();
+
+    const jsDates = files
+      .map(f => {
+        const m = f.name.match(/^(\d{4}-\d{2}-\d{2})\.js$/);
+        return m ? m[1] : null;
+      })
+      .filter(d => d && d <= todayStr)
+      .sort();
+
+    if (jsDates.length === 0) {
+      loadingBox.textContent = '📭 오늘까지 기록된 .js 일정 파일이 없습니다.';
+      hdrMeta.textContent = `기준일: ${todayStr} · 기록 0일`;
+      return;
+    }
+
+    // 2. Firebase RTDB daily/ 일괄 1회 조회
+    let app;
+    try { app = firebase.app(); } catch(e) { app = firebase.initializeApp(FIREBASE_CONFIG); }
+    const db = firebase.database(app);
+    const snap = await db.ref('daily').get();
+    const allChkMap = snap.exists() ? (snap.val() || {}) : {};
+
+    // 3. 각 .js 파일 메타데이터 병렬 로드 (동시 8개씩)
+    const cache = loadMetaCache();
+    const metas = new Array(jsDates.length);
+    const CONCURRENCY = 8;
+    for (let idx = 0; idx < jsDates.length; idx += CONCURRENCY) {
+      const batch = jsDates.slice(idx, idx + CONCURRENCY);
+      const resBatch = await Promise.all(batch.map(dStr => fetchDayMeta(dStr, todayStr, cache)));
+      resBatch.forEach((m, offset) => { metas[idx + offset] = m; });
+    }
+    saveMetaCache(cache);
+
+    // 4. 통계 계산
+    allRecords = [];
+    let failedCount = 0;
+    jsDates.forEach((dStr, i) => {
+      const meta = metas[i];
+      if (!meta || !meta.storageKey) {
+        failedCount++;
+        return;
+      }
+      const chk = allChkMap[meta.storageKey] || {};
+      allRecords.push(computeDayStats(dStr, meta, chk));
+    });
+
+    const totalZero = allRecords.filter(r => r.isZeroCheck).length;
+    hdrMeta.innerHTML = `
+      <span>📅 집계 대상: <b>${allRecords.length}일</b> (${jsDates[0]} ~ ${todayStr})</span>
+      <span>😴 전체 0체크: <b>${totalZero}일</b></span>
+      <span>※ .js 기준 · 미래 예정일 제외${failedCount ? ` · 해석 불가 ${failedCount}건` : ''}</span>
+    `;
+
+    // 초기 날짜 범위: 최근 1개월 (또는 전체 범위 내)
+    setPreset('1m', false);
+    loadingBox.style.display = 'none';
+    dash.style.display = 'block';
+    updateView();
+
+  } catch (err) {
+    loadingBox.style.display = 'block';
+    loadingBox.innerHTML = `⚠️ 통계를 불러오지 못했습니다.<br><span style="font-size:12px;color:#A03030;">${err.message}</span>`;
+    hdrMeta.textContent = '⚠️ 로드 실패';
+  }
+}
+
+function setPreset(preset, triggerUpdate = true) {
+  const todayStr = formatYMD(new Date());
+  const endD = parseYMD(todayStr);
+  let startD = parseYMD(todayStr);
+
+  if (preset === '7d') {
+    startD.setDate(endD.getDate() - 6);
+  } else if (preset === '1m') {
+    startD.setMonth(endD.getMonth() - 1);
+    startD.setDate(startD.getDate() + 1);
+  } else if (preset === '3m') {
+    startD.setMonth(endD.getMonth() - 3);
+    startD.setDate(startD.getDate() + 1);
+  } else if (preset === '1y') {
+    startD.setFullYear(endD.getFullYear() - 1);
+    startD.setDate(startD.getDate() + 1);
+  } else if (preset === 'all' && allRecords.length > 0) {
+    startD = parseYMD(allRecords[0].dateStr);
+  }
+
+  document.getElementById('inpStart').value = formatYMD(startD);
+  document.getElementById('inpEnd').value = todayStr;
+
+  document.querySelectorAll('#presetGroup .btn-pill').forEach(b => {
+    b.classList.toggle('active', b.dataset.preset === preset);
+  });
+
+  // 장기 기간 선택 시 보기 편하게 자동 단위 제안
+  if (preset === '1y') setUnit('month', false);
+  else if (preset === '3m') setUnit('week', false);
+  else if (preset === '7d' || preset === '1m') setUnit('day', false);
+
+  if (triggerUpdate) updateView();
+}
+
+function setUnit(unit, triggerUpdate = true) {
+  currentUnit = unit;
+  document.querySelectorAll('#unitGroup .btn-pill').forEach(b => {
+    b.classList.toggle('active', b.dataset.unit === unit);
+  });
+  if (triggerUpdate) updateView();
+}
+
+function getWeekMondayStr(d) {
+  const dow = (d.getDay() + 6) % 7; // 월=0 .. 일=6
+  const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
+  return formatYMD(mon);
+}
+
+function aggregateGroup(recordsInRange, unit, includeZero) {
+  const buckets = new Map();
+
+  recordsInRange.forEach(r => {
+    let key, label;
+    if (unit === 'week') {
+      key = getWeekMondayStr(r.date);
+      const monD = parseYMD(key);
+      const sunD = new Date(monD.getFullYear(), monD.getMonth(), monD.getDate() + 6);
+      label = `${monD.getMonth() + 1}/${monD.getDate()}~${sunD.getMonth() + 1}/${sunD.getDate()}`;
+    } else {
+      key = r.dateStr.slice(0, 7);
+      label = `${key.slice(0, 4)}.${key.slice(5, 7)}`;
+    }
+    if (!buckets.has(key)) buckets.set(key, { key, label, all: [] });
+    buckets.get(key).all.push(r);
+  });
+
+  const rows = [];
+  buckets.forEach(b => {
+    const zeroDays = b.all.filter(r => r.isZeroCheck).length;
+    const activeDays = b.all.length - zeroDays;
+    const targetList = includeZero ? b.all : b.all.filter(r => !r.isZeroCheck);
+
+    if (targetList.length === 0) {
+      rows.push({
+        key: b.key,
+        label: b.label,
+        totalDays: b.all.length,
+        activeDays,
+        zeroDays,
+        hasValue: false,
+        avgPct: null,
+        avgRoutinePct: null,
+        avgPomoPct: null,
+        avgDonePomo: null,
+        avgTargetPomo: null,
+        totalStudyMin: 0
+      });
+      return;
+    }
+
+    const avg = (arr, fn) => arr.reduce((s, x) => s + fn(x), 0) / arr.length;
+    const pomoValid = targetList.filter(x => x.pomoPct !== null);
+    const totalStudyMin = targetList.reduce((s, x) => s + x.studyMin, 0);
+
+    rows.push({
+      key: b.key,
+      label: b.label,
+      totalDays: b.all.length,
+      activeDays,
+      zeroDays,
+      hasValue: true,
+      avgPct: avg(targetList, x => x.pct),
+      avgRoutinePct: avg(targetList, x => x.routinePct),
+      avgPomoPct: pomoValid.length ? avg(pomoValid, x => x.pomoPct) : null,
+      avgDonePomo: avg(targetList, x => x.donePomo),
+      avgTargetPomo: avg(targetList, x => x.targetPomo),
+      totalStudyMin
+    });
+  });
+
+  return rows;
+}
+
+function formatHM(min) {
+  const m = Math.round(min);
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+function updateView() {
+  const startStr = document.getElementById('inpStart').value;
+  const endStr = document.getElementById('inpEnd').value;
+  const includeZero = document.getElementById('chkIncludeZero').checked;
+
+  const inRange = allRecords.filter(r =>
+    (!startStr || r.dateStr >= startStr) &&
+    (!endStr || r.dateStr <= endStr)
+  );
+
+  const zeroList = inRange.filter(r => r.isZeroCheck);
+  const activeList = inRange.filter(r => !r.isZeroCheck);
+  const calcList = includeZero ? inRange : activeList;
+
+  // KPI 계산
+  const avgPct = calcList.length ? (calcList.reduce((s, r) => s + r.pct, 0) / calcList.length) : null;
+  const avgRoutine = calcList.length ? (calcList.reduce((s, r) => s + r.routinePct, 0) / calcList.length) : null;
+  const avgPomo = calcList.length ? (calcList.reduce((s, r) => s + r.donePomo, 0) / calcList.length) : null;
+  const totalStudyMin = calcList.reduce((s, r) => s + r.studyMin, 0);
+
+  // 최근 vs 직전 전반부 비교 (발전/정체 판단 보조)
+  let trendText = '비교 데이터 부족 (2일 이상 필요)';
+  if (calcList.length >= 4) {
+    const mid = Math.floor(calcList.length / 2);
+    const firstHalf = calcList.slice(0, mid);
+    const secondHalf = calcList.slice(mid);
+    const a1 = firstHalf.reduce((s, r) => s + r.pct, 0) / firstHalf.length;
+    const a2 = secondHalf.reduce((s, r) => s + r.pct, 0) / secondHalf.length;
+    const diff = a2 - a1;
+    const sign = diff >= 0 ? '+' : '';
+    const state = diff >= 3 ? '상승 추세' : diff <= -3 ? '하락 추세' : '정체/유지 구간';
+    trendText = `구간 전·후반 비교: <b>${sign}${diff.toFixed(1)}%p</b> (${state})`;
+  }
+
+  document.getElementById('kpiGrid').innerHTML = `
+    <div class="kpi">
+      <div class="kpi-lbl">평균 달성률 (${includeZero ? '0체크 포함' : '진행일 기준'})</div>
+      <div class="kpi-val">${avgPct !== null ? avgPct.toFixed(1) + '%' : '-'}</div>
+      <div class="kpi-sub">${trendText}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">일평균 뽀모 · 총 순공</div>
+      <div class="kpi-val">${avgPomo !== null ? avgPomo.toFixed(1) + '개' : '-'}</div>
+      <div class="kpi-sub">총 순공시간: <b>${formatHM(totalStudyMin)}</b> · 루틴 평균 ${avgRoutine !== null ? avgRoutine.toFixed(1) + '%' : '-'}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">진행한 날</div>
+      <div class="kpi-val">${activeList.length}일</div>
+      <div class="kpi-sub">조회 기간 내 .js 파일 총 ${inRange.length}일 중</div>
+    </div>
+    <div class="kpi warn">
+      <div class="kpi-lbl">😴 0체크 날 (미진행)</div>
+      <div class="kpi-val">${zeroList.length}일</div>
+      <div class="kpi-sub">${includeZero ? '현재 0%로 그래프에 합산됨' : '평균 제외됨 (누락 일수 별도 표기)'}</div>
+    </div>
+  `;
+
+  const zeroBox = document.getElementById('zeroListBox');
+  if (zeroList.length > 0) {
+    zeroBox.classList.add('show');
+    const datesText = zeroList.map(z => `${z.dateStr}(${z.dow})`).join(', ');
+    zeroBox.innerHTML = `<b>😴 기간 내 0체크 날 (${zeroList.length}일):</b> ${datesText}`;
+  } else {
+    zeroBox.classList.remove('show');
+    zeroBox.innerHTML = '';
+  }
+
+  renderChartsAndTable(inRange, includeZero);
+}
+
+function renderChartsAndTable(inRange, includeZero) {
+  if (chartPctInst) { chartPctInst.destroy(); chartPctInst = null; }
+  if (chartPomoInst) { chartPomoInst.destroy(); chartPomoInst = null; }
+
+  let labels = [];
+  let pctData = [];
+  let ma7Data = [];
+  let routineData = [];
+  let pomoPctData = [];
+  let donePomoData = [];
+  let targetPomoData = [];
+  let goalLineData = [];
+  let bucketRows = [];
+
+  const thead = document.getElementById('tblHead');
+  const tbody = document.getElementById('tblBody');
+  tbody.innerHTML = '';
+
+  if (currentUnit === 'day') {
+    const plotList = includeZero ? inRange : inRange.filter(r => !r.isZeroCheck);
+
+    document.getElementById('chart1Title').textContent = '일별 달성률 추이 (%)';
+    document.getElementById('chart1Sub').textContent =
+      `표시: ${plotList.length}일 (${includeZero ? '0체크 포함' : `0체크 ${inRange.filter(r => r.isZeroCheck).length}일 제외`}) · 보라 점선 = 7일 이동평균`;
+    document.getElementById('chart2Title').textContent = '일별 완료 뽀모 vs 목표 뽀모';
+    document.getElementById('tableTitle').textContent = '일별 상세 기록';
+    document.getElementById('tableSub').textContent = `총 ${inRange.length}일 (0체크 ${inRange.filter(r => r.isZeroCheck).length}일 포함 전체 나열)`;
+
+    plotList.forEach((r, idx) => {
+      labels.push(`${r.dateStr.slice(5)} (${r.dow})`);
+      pctData.push(Number(r.pct.toFixed(1)));
+      routineData.push(Number(r.routinePct.toFixed(1)));
+      pomoPctData.push(r.pomoPct !== null ? Number(r.pomoPct.toFixed(1)) : null);
+      donePomoData.push(r.donePomo);
+      targetPomoData.push(Number(r.targetPomo.toFixed(2)));
+      goalLineData.push(100);
+
+      // 7일 이동평균 (plotList 기준 최근 최대 7개 평균)
+      const sliceStart = Math.max(0, idx - 6);
+      const win = plotList.slice(sliceStart, idx + 1);
+      const ma = win.reduce((s, x) => s + x.pct, 0) / win.length;
+      ma7Data.push(Number(ma.toFixed(1)));
+    });
+
+    thead.innerHTML = `
+      <tr>
+        <th>날짜</th>
+        <th>전체 달성률</th>
+        <th>일상 루틴</th>
+        <th>뽀모 완료 / 목표</th>
+        <th>순공 시간</th>
+        <th>상태</th>
+      </tr>`;
+
+    [...inRange].reverse().forEach(r => {
+      let badge = '<span class="tag tag-ok">진행</span>';
+      if (r.isZeroCheck) badge = '<span class="tag tag-zero">0체크</span>';
+      else if (Math.round(r.pct) > 100) badge = '<span class="tag tag-over">초과달성</span>';
+
+      const tr = document.createElement('tr');
+      if (r.isZeroCheck) tr.className = 'zero-row';
+      tr.innerHTML = `
+        <td><a class="link-day" href="viewer.html?date=${r.dateStr}">${r.dateStr} (${r.dow})</a></td>
+        <td><b>${r.pct.toFixed(1)}%</b></td>
+        <td>${r.routineDone}/${r.routineTotal} (${r.routinePct.toFixed(0)}%)</td>
+        <td>${r.donePomo} / ${r.targetPomo}개</td>
+        <td>${formatHM(r.studyMin)}</td>
+        <td>${badge}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  } else {
+    bucketRows = aggregateGroup(inRange, currentUnit, includeZero);
+    const unitLabel = currentUnit === 'week' ? '주평균' : '월평균';
+    const totalZeroInRange = inRange.filter(r => r.isZeroCheck).length;
+
+    document.getElementById('chart1Title').textContent = `${unitLabel} 달성률 추이 (%)`;
+    document.getElementById('chart1Sub').textContent =
+      `${includeZero ? '0체크 포함 평균' : `0체크(${totalZeroInRange}일) 제외 평균`} · 점선 = 100% 목표선`;
+    document.getElementById('chart2Title').textContent = `${unitLabel} 일평균 완료 뽀모 vs 목표 뽀모`;
+    document.getElementById('tableTitle').textContent = `${unitLabel} 집계표`;
+    document.getElementById('tableSub').textContent = `기간 내 진행 ${inRange.length - totalZeroInRange}일 · 0체크 ${totalZeroInRange}일`;
+
+    bucketRows.forEach(row => {
+      labels.push(`${row.label} (진행${row.activeDays}/0체크${row.zeroDays})`);
+      pctData.push(row.hasValue ? Number(row.avgPct.toFixed(1)) : null);
+      routineData.push(row.hasValue ? Number(row.avgRoutinePct.toFixed(1)) : null);
+      pomoPctData.push(row.hasValue && row.avgPomoPct !== null ? Number(row.avgPomoPct.toFixed(1)) : null);
+      donePomoData.push(row.hasValue ? Number(row.avgDonePomo.toFixed(2)) : null);
+      targetPomoData.push(row.hasValue ? Number(row.avgTargetPomo.toFixed(2)) : null);
+      goalLineData.push(100);
+    });
+
+    thead.innerHTML = `
+      <tr>
+        <th>기간</th>
+        <th>진행일 / 0체크일</th>
+        <th>평균 달성률</th>
+        <th>루틴 평균</th>
+        <th>일평균 뽀모 (목표)</th>
+        <th>기간 총 순공</th>
+      </tr>`;
+
+    [...bucketRows].reverse().forEach(row => {
+      const tr = document.createElement('tr');
+      if (!row.hasValue) tr.className = 'zero-row';
+      tr.innerHTML = `
+        <td><b>${row.label}</b></td>
+        <td>진행 <b>${row.activeDays}</b>일 · <span style="color:#B03040;font-weight:700;">0체크 ${row.zeroDays}일</span></td>
+        <td><b>${row.hasValue ? row.avgPct.toFixed(1) + '%' : '-'}</b></td>
+        <td>${row.hasValue ? row.avgRoutinePct.toFixed(1) + '%' : '-'}</td>
+        <td>${row.hasValue ? `${row.avgDonePomo.toFixed(1)}개 (${row.avgTargetPomo.toFixed(1)})` : '-'}</td>
+        <td>${formatHM(row.totalStudyMin)}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // 차트 1: 달성률(%) 추이
+  const datasets1 = [
+    {
+      label: '전체 달성률(%)',
+      data: pctData,
+      borderColor: '#2A8040',
+      backgroundColor: 'rgba(42, 128, 64, 0.12)',
+      borderWidth: 2.5,
+      tension: 0.2,
+      fill: true,
+      spanGaps: false,
+      pointRadius: 3.5
+    },
+    {
+      label: '일상 루틴(%)',
+      data: routineData,
+      borderColor: '#2A6EA0',
+      borderWidth: 1.5,
+      borderDash: [4, 4],
+      tension: 0.2,
+      fill: false,
+      spanGaps: false,
+      pointRadius: 2
+    },
+    {
+      label: '뽀모 달성률(%)',
+      data: pomoPctData,
+      borderColor: '#C96A20',
+      borderWidth: 1.5,
+      borderDash: [4, 4],
+      tension: 0.2,
+      fill: false,
+      spanGaps: false,
+      pointRadius: 2
+    },
+    {
+      label: '100% 기준선',
+      data: goalLineData,
+      borderColor: 'rgba(176, 48, 64, 0.45)',
+      borderWidth: 1.2,
+      borderDash: [6, 4],
+      pointRadius: 0,
+      fill: false
+    }
+  ];
+
+  if (currentUnit === 'day') {
+    datasets1.splice(1, 0, {
+      label: '7일 이동평균(%)',
+      data: ma7Data,
+      borderColor: '#8040A0',
+      borderWidth: 2,
+      borderDash: [5, 3],
+      tension: 0.3,
+      fill: false,
+      pointRadius: 0
+    });
+  }
+
+  chartPctInst = new Chart(document.getElementById('chartPct'), {
+    type: 'line',
+    data: { labels, datasets: datasets1 },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        y: {
+          beginAtZero: true,
+          suggestedMax: 110,
+          ticks: { callback: v => v + '%' }
+        }
+      }
+    }
+  });
+
+  // 차트 2: 뽀모 완료 vs 목표
+  chartPomoInst = new Chart(document.getElementById('chartPomo'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: '완료 뽀모(개)',
+          data: donePomoData,
+          backgroundColor: 'rgba(42, 128, 64, 0.72)',
+          borderRadius: 4
+        },
+        {
+          label: '목표 뽀모(개)',
+          data: targetPomoData,
+          type: 'line',
+          borderColor: '#C96A20',
+          borderWidth: 2,
+          borderDash: [4, 3],
+          pointRadius: 2.5,
+          fill: false
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        y: { beginAtZero: true }
+      }
+    }
+  });
+}
+
+// 이벤트 바인딩
+document.querySelectorAll('#presetGroup .btn-pill').forEach(btn => {
+  btn.addEventListener('click', () => setPreset(btn.dataset.preset, true));
+});
+document.querySelectorAll('#unitGroup .btn-pill').forEach(btn => {
+  btn.addEventListener('click', () => setUnit(btn.dataset.unit, true));
+});
+document.getElementById('inpStart').addEventListener('change', () => {
+  document.querySelectorAll('#presetGroup .btn-pill').forEach(b => b.classList.remove('active'));
+  updateView();
+});
+document.getElementById('inpEnd').addEventListener('change', () => {
+  document.querySelectorAll('#presetGroup .btn-pill').forEach(b => b.classList.remove('active'));
+  updateView();
+});
+document.getElementById('chkIncludeZero').addEventListener('change', updateView);
+document.getElementById('btnReload').addEventListener('click', () => loadAllData(true));
+
+loadAllData(false);
+</script>
+</body>
+</html>
